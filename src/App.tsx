@@ -19,6 +19,17 @@ import { RehabDemoModal } from './features/rehab-demos/RehabDemoModal'
 import { motionTests, rehabModules, type RehabModule } from './content/movementTests'
 
 const appCommitHead = __APP_COMMIT_HEAD__
+const appBuildTargetLabel = __APP_BUILD_TARGET__ === 'vercel' ? 'Vercel' : 'Local dev'
+const appBuildStateLabel = {
+  clean: 'clean tree',
+  dirty: 'dirty tree',
+  deployed: 'deployed build',
+  unknown: 'workspace state unknown',
+} as const satisfies Record<typeof __APP_BUILD_STATE__, string>
+const appBuildTimestamp = new Date(__APP_BUILD_STAMP__).toLocaleString(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
 
 function OverviewPage() {
   return (
@@ -298,7 +309,10 @@ function App() {
             Rehab pathways
           </NavLink>
         </nav>
-        <p className="build-version">Build {appCommitHead}</p>
+        <p className="build-version">
+          <span>Build {appCommitHead}</span>
+          <span>{appBuildTargetLabel} · {appBuildStateLabel[__APP_BUILD_STATE__]} · {appBuildTimestamp}</span>
+        </p>
       </aside>
 
       <main className="main-panel">
