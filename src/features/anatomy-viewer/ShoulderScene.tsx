@@ -1,8 +1,11 @@
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, type ThreeEvent, useFrame } from '@react-three/fiber'
 import { ContactShadows, OrbitControls, PerspectiveCamera, useGLTF } from '@react-three/drei'
-import { Suspense, useMemo, useRef } from 'react'
+import { Suspense, useCallback, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Color, Group, Mesh } from 'three'
+import { motionTests } from '../../content/movementTests'
+import { LAYER_LABELS } from './layerMetadata'
+import type { LayerKey } from '../../state/viewerStore'
 import { useViewerStore } from '../../state/viewerStore'
 
 // ─── Tissue colours ───────────────────────────────────────────────────────────
@@ -17,6 +20,98 @@ const C = {
   infraspinatus:  '#d06090',
   teresMinor:     '#8060c8',
   subscapularis:  '#40a0c8',
+}
+
+const STERNUM_COMPONENTS = ['Manubrium', 'Sternum body', 'Xiphoid process'] as const
+const RIGHT_RIB_COMPONENTS = Array.from({ length: 12 }, (_, index) => `Right rib ${index + 1}`)
+const LEFT_RIB_COMPONENTS = Array.from({ length: 12 }, (_, index) => `Left rib ${index + 1}`)
+
+type SelectableLayerKey = Exclude<LayerKey, 'skin' | 'overlay'>
+
+type StructureDefinition = {
+  name: string
+  layerKey: SelectableLayerKey
+}
+
+function defineStructure(name: string, layerKey: SelectableLayerKey): StructureDefinition {
+  return { name, layerKey }
+}
+
+const BONE_STRUCTURES = [
+  defineStructure('Scapula', 'bones'),
+  defineStructure('Clavicle', 'bones'),
+  defineStructure('Humerus', 'bones'),
+] as const
+
+const RIB_CAGE_STRUCTURES = [
+  ...STERNUM_COMPONENTS.map((name) => defineStructure(name, 'ribCage')),
+  ...RIGHT_RIB_COMPONENTS.map((name) => defineStructure(name, 'ribCage')),
+  ...LEFT_RIB_COMPONENTS.map((name) => defineStructure(name, 'ribCage')),
+] as const
+
+const ROTATOR_CUFF_STRUCTURES = [
+  defineStructure('Supraspinatus', 'supraspinatus'),
+  defineStructure('Infraspinatus', 'infraspinatus'),
+  defineStructure('Teres minor', 'teresMinor'),
+  defineStructure('Subscapularis', 'subscapularis'),
+] as const
+
+const STRUCTURE_DEFINITIONS = [
+  ...BONE_STRUCTURES,
+  ...RIB_CAGE_STRUCTURES,
+  ...ROTATOR_CUFF_STRUCTURES,
+] as const
+
+const DRAG_SELECT_THRESHOLD = 8
+
+function getVisibleComponentNames(layers: ReturnType<typeof useViewerStore.getState>['layers']) {
+  return STRUCTURE_DEFINITIONS.flatMap((structure) => (
+    layers[structure.layerKey] ? structure.name : []
+  ))
+}
+
+type SceneSelection =
+  | {
+    kind: 'structure'
+    name: string
+    layerKey: SelectableLayerKey
+  }
+  | {
+    kind: 'stress-zone'
+    title: string
+    detail: string
+  }
+
+type SelectStructure = (selection: SceneSelection) => void
+
+function toStructureSelection(structure: StructureDefinition): SceneSelection {
+  return {
+    kind: 'structure',
+    name: structure.name,
+    layerKey: structure.layerKey,
+  }
+}
+
+function createStructurePointerHandler(structure: StructureDefinition, onStructureSelect: SelectStructure) {
+  return (event: ThreeEvent<PointerEvent>) => {
+    if (event.delta > DRAG_SELECT_THRESHOLD) {
+      return
+    }
+
+    event.stopPropagation()
+    onStructureSelect(toStructureSelection(structure))
+  }
+}
+
+function createStressZonePointerHandler(selection: SceneSelection, onStructureSelect: SelectStructure) {
+  return (event: ThreeEvent<PointerEvent>) => {
+    if (event.delta > DRAG_SELECT_THRESHOLD) {
+      return
+    }
+
+    event.stopPropagation()
+    onStructureSelect(selection)
+  }
 }
 
 // Preload all anatomy GLBs
@@ -201,7 +296,7 @@ function TorsoShell({ opacity }: { opacity: number }) {
   )
 }
 
-function RibCageLayer({ opacity }: { opacity: number }) {
+function RibCageLayer({ opacity, onStructureSelect }: { opacity: number; onStructureSelect: SelectStructure }) {
   // Sternum — 3 parts, midline, same BP3D coordinate space
   const manubriumGeo   = useBoneGeo('/models/manubrium.glb')
   const sternumBodyGeo = useBoneGeo('/models/sternum_body.glb')
@@ -245,6 +340,9 @@ function RibCageLayer({ opacity }: { opacity: number }) {
     rib01Geo, rib02Geo, rib03Geo, rib04Geo, rib05Geo, rib06Geo,
     rib07Geo, rib08Geo, rib09Geo, rib10Geo, rib11Geo, rib12Geo,
   ]
+  const [manubrium, sternumBody, xiphoid, ...ribStructures] = RIB_CAGE_STRUCTURES
+  const rightRibStructures = ribStructures.slice(0, 12)
+  const leftRibStructures = ribStructures.slice(12)
 
   // BodyParts3D STL files use a Z-up, mm, radiological-X coordinate system.
   // The existing shoulder GLBs use Y-up with ~200 mm per unit and anatomical-X
@@ -265,16 +363,36 @@ function RibCageLayer({ opacity }: { opacity: number }) {
   return (
     <group position={BP3D_OFFSET} scale={[-S, S, S]} rotation={[-Math.PI / 2, 0, 0]}>
       {/* Sternum — on the midline (STL X ≈ 0); not mirrored */}
-      {manubriumGeo   && <mesh geometry={manubriumGeo}   material={sternumMat} />}
-      {sternumBodyGeo && <mesh geometry={sternumBodyGeo} material={sternumMat} />}
-      {xiphoidGeo     && <mesh geometry={xiphoidGeo}     material={sternumMat} />}
+      {manubriumGeo && (
+        <mesh geometry={manubriumGeo} material={sternumMat} onPointerUp={createStructurePointerHandler(manubrium, onStructureSelect)} />
+      )}
+      {sternumBodyGeo && (
+        <mesh geometry={sternumBodyGeo} material={sternumMat} onPointerUp={createStructurePointerHandler(sternumBody, onStructureSelect)} />
+      )}
+      {xiphoidGeo && (
+        <mesh geometry={xiphoidGeo} material={sternumMat} onPointerUp={createStructurePointerHandler(xiphoid, onStructureSelect)} />
+      )}
 
       {/* Right-side ribs — BackSide because parent scale.x<0 inverts normals */}
-      {ribGeos.map((geo, i) => geo && <mesh key={i} geometry={geo} material={ribMatRight} />)}
+      {ribGeos.map((geo, i) => geo && (
+        <mesh
+          key={`right-rib-${i + 1}`}
+          geometry={geo}
+          material={ribMatRight}
+          onPointerUp={createStructurePointerHandler(rightRibStructures[i], onStructureSelect)}
+        />
+      ))}
 
       {/* Left-side ribs — extra scale.x=-1 cancels the parent inversion → FrontSide */}
       <group scale={[-1, 1, 1]}>
-        {ribGeos.map((geo, i) => geo && <mesh key={i} geometry={geo} material={ribMatLeft} />)}
+        {ribGeos.map((geo, i) => geo && (
+          <mesh
+            key={`left-rib-${i + 1}`}
+            geometry={geo}
+            material={ribMatLeft}
+            onPointerUp={createStructurePointerHandler(leftRibStructures[i], onStructureSelect)}
+          />
+        ))}
       </group>
     </group>
   )
@@ -317,9 +435,10 @@ type AnatomyPoseVariant = 'primary' | 'compareReference'
 type AnatomyPoseProps = {
   variant?: AnatomyPoseVariant
   isolatedCompare?: boolean
+  onStructureSelect: SelectStructure
 }
 
-function AnatomyPose({ variant = 'primary', isolatedCompare = false }: AnatomyPoseProps) {
+function AnatomyPose({ variant = 'primary', isolatedCompare = false, onStructureSelect }: AnatomyPoseProps) {
   const rootRef       = useRef<Group>(null)
   const scapulaRef    = useRef<Group>(null)
   const clavicleRef   = useRef<Group>(null)
@@ -330,6 +449,7 @@ function AnatomyPose({ variant = 'primary', isolatedCompare = false }: AnatomyPo
 
   const { selectedTestId, motionValue, sceneMode, layers } = useViewerStore()
   const profile  = MOTION_PROFILES[selectedTestId]
+  const selectedTest = motionTests.find((test) => test.id === selectedTestId) ?? motionTests[0]
   const progress = motionValue / 100
   const isCompareReference = variant === 'compareReference'
   const restrictedProgress = progress * 0.58
@@ -389,6 +509,11 @@ function AnatomyPose({ variant = 'primary', isolatedCompare = false }: AnatomyPo
   }, [profile.primaryMuscle, cuffMats, isCompareReference, muscleOpacity])
 
   const overlayColor = useMemo(() => new Color(profile.overlayColor), [profile.overlayColor])
+  const stressZoneSelection = useMemo<SceneSelection>(() => ({
+    kind: 'stress-zone',
+    title: `Stress zone: ${selectedTest.title}`,
+    detail: `Primary load focus: ${selectedTest.targetRegionLabel}. ${selectedTest.overlayNotes[0]}.`,
+  }), [selectedTest])
 
   useFrame(() => {
     if (!rootRef.current || !scapulaRef.current || !clavicleRef.current
@@ -445,27 +570,27 @@ function AnatomyPose({ variant = 'primary', isolatedCompare = false }: AnatomyPo
   return (
     <group ref={rootRef} position={[0, -0.62, 0]}>
       {/* Body silhouette — ghost opacity so anatomy shows through */}
-      {layers.skin    && <TorsoShell opacity={skinOpacity} />}
-      {layers.ribCage && <RibCageLayer opacity={ribOpacity} />}
+      {layers.skin && <TorsoShell opacity={skinOpacity} />}
+      {layers.ribCage && <RibCageLayer opacity={ribOpacity} onStructureSelect={onStructureSelect} />}
 
       {/* ── Scapula complex: scapula bone + all 4 cuff muscles ──────────────
           Group orbits the GH joint so upward rotation & protraction animate
           correctly with the 2:1 scapulohumeral rhythm. */}
       <group ref={glbScapRef} position={BP3D_OFFSET}>
         {layers.bones && scapulaGeo && (
-          <mesh geometry={scapulaGeo} material={boneMat} />
+          <mesh geometry={scapulaGeo} material={boneMat} onPointerUp={createStructurePointerHandler(BONE_STRUCTURES[0], onStructureSelect)} />
         )}
         {layers.supraspinatus && supraspinatusGeo && (
-          <mesh geometry={supraspinatusGeo} material={cuffMats.supraspinatus} />
+          <mesh geometry={supraspinatusGeo} material={cuffMats.supraspinatus} onPointerUp={createStructurePointerHandler(ROTATOR_CUFF_STRUCTURES[0], onStructureSelect)} />
         )}
         {layers.infraspinatus && infraspinatusGeo && (
-          <mesh geometry={infraspinatusGeo} material={cuffMats.infraspinatus} />
+          <mesh geometry={infraspinatusGeo} material={cuffMats.infraspinatus} onPointerUp={createStructurePointerHandler(ROTATOR_CUFF_STRUCTURES[1], onStructureSelect)} />
         )}
         {layers.teresMinor && teresMinorGeo && (
-          <mesh geometry={teresMinorGeo} material={cuffMats.teresMinor} />
+          <mesh geometry={teresMinorGeo} material={cuffMats.teresMinor} onPointerUp={createStructurePointerHandler(ROTATOR_CUFF_STRUCTURES[2], onStructureSelect)} />
         )}
         {layers.subscapularis && subscapularisGeo && (
-          <mesh geometry={subscapularisGeo} material={cuffMats.subscapularis} />
+          <mesh geometry={subscapularisGeo} material={cuffMats.subscapularis} onPointerUp={createStructurePointerHandler(ROTATOR_CUFF_STRUCTURES[3], onStructureSelect)} />
         )}
       </group>
 
@@ -475,14 +600,14 @@ function AnatomyPose({ variant = 'primary', isolatedCompare = false }: AnatomyPo
       {/* ── Clavicle: pivots at SC joint ─────────────────────────────────── */}
       <group ref={clavicleRef} position={[0.18, 1.52, 0.08]}>
         {layers.bones && clavicleGeo && (
-          <mesh geometry={clavicleGeo} material={boneMat} position={CLAVICLE_LOCAL} />
+          <mesh geometry={clavicleGeo} material={boneMat} position={CLAVICLE_LOCAL} onPointerUp={createStructurePointerHandler(BONE_STRUCTURES[1], onStructureSelect)} />
         )}
       </group>
 
       {/* ── Humerus: pivots at GH joint ──────────────────────────────────── */}
       <group ref={humerusRef} position={[0.90, 1.44, -0.02]}>
         {layers.bones && humerusGeo && (
-          <mesh geometry={humerusGeo} material={boneMat} position={HUMERUS_LOCAL} />
+          <mesh geometry={humerusGeo} material={boneMat} position={HUMERUS_LOCAL} onPointerUp={createStructurePointerHandler(BONE_STRUCTURES[2], onStructureSelect)} />
         )}
         {layers.skin && <ArmSkin opacity={skinOpacity} />}
         <group ref={forearmRef} position={[0.04, -1.58, 0.02]}>
@@ -492,7 +617,12 @@ function AnatomyPose({ variant = 'primary', isolatedCompare = false }: AnatomyPo
 
       {/* Stress zone */}
       {!isCompareReference && layers.overlay && (
-        <mesh ref={overlayRef} position={[0.92, 1.38, 0.22]} rotation={[Math.PI / 2, 0, 0.16]}>
+        <mesh
+          ref={overlayRef}
+          position={[0.92, 1.38, 0.22]}
+          rotation={[Math.PI / 2, 0, 0.16]}
+          onPointerUp={createStressZonePointerHandler(stressZoneSelection, onStructureSelect)}
+        >
           <torusGeometry args={[0.18, 0.036, 14, 40]} />
           <meshStandardMaterial
             color={overlayColor} emissive={overlayColor}
@@ -513,9 +643,33 @@ type ShoulderSceneProps = {
 }
 
 export function ShoulderScene({ variant = 'primary', isolatedCompare = false, className }: ShoulderSceneProps) {
+  const layers = useViewerStore((state) => state.layers)
+  const [selectedStructure, setSelectedStructure] = useState<SceneSelection | null>(null)
+
+  const visibleComponentNames = useMemo(() => getVisibleComponentNames(layers), [layers])
+  const activeSelection = useMemo(() => {
+    if (!selectedStructure) {
+      return null
+    }
+
+    if (selectedStructure.kind === 'structure') {
+      return visibleComponentNames.includes(selectedStructure.name)
+        ? selectedStructure
+        : null
+    }
+
+    return layers.overlay && variant !== 'compareReference'
+      ? selectedStructure
+      : null
+  }, [layers.overlay, selectedStructure, variant, visibleComponentNames])
+
+  const handleStructureSelect = useCallback((selection: SceneSelection) => {
+    setSelectedStructure(selection)
+  }, [])
+
   return (
     <div className={className ?? 'canvas-shell'}>
-      <Canvas>
+      <Canvas onPointerMissed={() => setSelectedStructure(null)}>
         <color attach="background" args={['#07111f']} />
         <PerspectiveCamera makeDefault position={[0.26, 1.58, 5.4]} fov={34} />
         <fog attach="fog" args={['#07111f', 6.4, 11.8]} />
@@ -526,7 +680,7 @@ export function ShoulderScene({ variant = 'primary', isolatedCompare = false, cl
         <pointLight position={[1.3, 2.0, 3.0]} intensity={0.52} color="#ffd7c3" />
         <pointLight position={[0.7, 1.4, -3.4]} intensity={0.34} color="#8bb9ff" />
         <Suspense fallback={null}>
-          <AnatomyPose variant={variant} isolatedCompare={isolatedCompare} />
+          <AnatomyPose variant={variant} isolatedCompare={isolatedCompare} onStructureSelect={handleStructureSelect} />
         </Suspense>
         <ContactShadows position={[0, -0.95, 0]} opacity={0.42} blur={2.2} scale={6.8} far={2.4} />
         <OrbitControls
@@ -538,6 +692,23 @@ export function ShoulderScene({ variant = 'primary', isolatedCompare = false, cl
           maxDistance={8.4}
         />
       </Canvas>
+      <div className="scene-hit-label" aria-live="polite">
+        {activeSelection ? (
+          activeSelection.kind === 'structure' ? (
+            <>
+              <span className="scene-hit-label__title">Selected structure: {activeSelection.name}</span>
+              <span className="scene-hit-label__detail">
+                Visible filter: {LAYER_LABELS[activeSelection.layerKey]}. Drag to orbit; tap or click to identify visible anatomy.
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="scene-hit-label__title">{activeSelection.title}</span>
+              <span className="scene-hit-label__detail">{activeSelection.detail}</span>
+            </>
+          )
+        ) : 'Tap or click a visible structure to identify it. Drag to orbit and pinch or scroll to zoom.'}
+      </div>
     </div>
   )
 }

@@ -1,34 +1,5 @@
-import type { LayerKey } from '../../state/viewerStore'
 import { useViewerStore } from '../../state/viewerStore'
-
-type LayerGroup = {
-  label: string
-  keys: { key: LayerKey; label: string; color?: string }[]
-}
-
-const LAYER_GROUPS: LayerGroup[] = [
-  {
-    label: 'Body',
-    keys: [
-      { key: 'skin', label: 'Outer body (ghost shell)' },
-      { key: 'bones', label: 'Bones' },
-      { key: 'ribCage', label: 'Rib cage' },
-    ],
-  },
-  {
-    label: 'Rotator cuff',
-    keys: [
-      { key: 'supraspinatus', label: 'Supraspinatus', color: '#e08060' },
-      { key: 'infraspinatus', label: 'Infraspinatus', color: '#d06090' },
-      { key: 'teresMinor', label: 'Teres minor', color: '#8060c8' },
-      { key: 'subscapularis', label: 'Subscapularis', color: '#40a0c8' },
-    ],
-  },
-  {
-    label: 'Overlay',
-    keys: [{ key: 'overlay', label: 'Stress zone' }],
-  },
-]
+import { LAYER_GROUPS } from './layerMetadata'
 
 export function LayerControls() {
   const layers = useViewerStore((state) => state.layers)
