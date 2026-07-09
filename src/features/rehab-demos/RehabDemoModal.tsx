@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { RehabModule } from '../../content/movementTests'
+import { DemoMediaTabs } from '../demo-media/DemoMediaTabs'
 
 type RehabDrillId = RehabModule['mobilityDrill']['id']
 
@@ -378,10 +379,18 @@ export function RehabDemoModal({ drillId, onClose }: { drillId: RehabDrillId; on
         <p className="rehab-demo-subtitle">{config.subtitle}</p>
 
         <div className="demo-body rehab-demo-body">
-          <div>
-            <Stage />
-            <p className="rehab-demo-note">{config.note}</p>
-          </div>
+          <DemoMediaTabs
+            key={drillId}
+            title={config.title}
+            defaultTab="video"
+            videoTitle={`${config.title} placeholder video`}
+            animation={
+              <div>
+                <Stage />
+                <p className="rehab-demo-note">{config.note}</p>
+              </div>
+            }
+          />
 
           <div className="demo-steps rehab-demo-steps">
             <p className="demo-hint">Looping demonstration · step changes every {STEP_MS / 1000}s</p>

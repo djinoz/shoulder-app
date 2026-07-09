@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
+import { DemoMediaTabs } from '../demo-media/DemoMediaTabs'
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Group } from 'three'
@@ -203,27 +204,34 @@ export function TestDemoModal({ onClose }: { onClose: () => void }) {
         <h2 className="demo-title">How to perform the test</h2>
 
         <div className="demo-body">
-          <div className="demo-canvas-wrap">
-            <Canvas>
-              <color attach="background" args={['#0a1628']} />
-              {/*
-                Camera from above the head end — forearms fall TOWARD the camera
-                as ER happens, making the motion immediately readable.
-              */}
-              <PerspectiveCamera makeDefault position={[0, 3.6, 2.4]} fov={52} />
-              <ambientLight intensity={1.05} />
-              <directionalLight position={[3, 6, 2]}  intensity={1.5} />
-              <directionalLight position={[-3, 3, -1]} intensity={0.5} color="#7cc4ff" />
-              <pointLight position={[0, 2.5, 1.5]} intensity={0.55} color="#ffd7c3" />
-              <DemoScene onStep={setStep} />
-              <OrbitControls
-                target={[0, 0.3, 0]}
-                enablePan={false}
-                minDistance={3}
-                maxDistance={10}
-              />
-            </Canvas>
-          </div>
+          <DemoMediaTabs
+            title="Test 01 · External rotation at 90°"
+            defaultTab="animation"
+            videoTitle="Test 01 placeholder video"
+            animation={
+              <div className="demo-canvas-wrap">
+                <Canvas>
+                  <color attach="background" args={['#0a1628']} />
+                  {/*
+                    Camera from above the head end — forearms fall TOWARD the camera
+                    as ER happens, making the motion immediately readable.
+                  */}
+                  <PerspectiveCamera makeDefault position={[0, 3.6, 2.4]} fov={52} />
+                  <ambientLight intensity={1.05} />
+                  <directionalLight position={[3, 6, 2]}  intensity={1.5} />
+                  <directionalLight position={[-3, 3, -1]} intensity={0.5} color="#7cc4ff" />
+                  <pointLight position={[0, 2.5, 1.5]} intensity={0.55} color="#ffd7c3" />
+                  <DemoScene onStep={setStep} />
+                  <OrbitControls
+                    target={[0, 0.3, 0]}
+                    enablePan={false}
+                    minDistance={3}
+                    maxDistance={10}
+                  />
+                </Canvas>
+              </div>
+            }
+          />
 
           <div className="demo-steps">
             <p className="demo-hint">Drag to rotate the view</p>

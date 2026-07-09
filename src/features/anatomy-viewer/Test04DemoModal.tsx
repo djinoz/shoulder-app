@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
+import { DemoMediaTabs } from '../demo-media/DemoMediaTabs'
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Group } from 'three'
@@ -201,28 +202,35 @@ export function Test04DemoModal({ onClose }: { onClose: () => void }) {
         <h2 className="demo-title">How to perform the test</h2>
 
         <div className="demo-body">
-          <div className="demo-canvas-wrap">
-            <Canvas>
-              <color attach="background" args={['#0a1628']} />
-              {/*
-                Camera almost straight behind: prioritize the posterior read so
-                the viewer sees the forearm disappear behind the trunk before the
-                hand climbs up the back.
-              */}
-              <PerspectiveCamera makeDefault position={[0.35, 2.05, -5.8]} fov={48} />
-              <ambientLight intensity={1.05} />
-              <directionalLight position={[3, 6, 2]}  intensity={1.5} />
-              <directionalLight position={[-3, 3, -1]} intensity={0.5} color="#7cc4ff" />
-              <pointLight position={[0, 2.5, -2]} intensity={0.70} color="#ffd7c3" />
-              <DemoScene onStep={setStep} />
-              <OrbitControls
-                target={[0, 1.4, -0.08]}
-                enablePan={false}
-                minDistance={3}
-                maxDistance={10}
-              />
-            </Canvas>
-          </div>
+          <DemoMediaTabs
+            title="Test 04 · Hand behind back"
+            defaultTab="animation"
+            videoTitle="Test 04 placeholder video"
+            animation={
+              <div className="demo-canvas-wrap">
+                <Canvas>
+                  <color attach="background" args={['#0a1628']} />
+                  {/*
+                    Camera almost straight behind: prioritize the posterior read so
+                    the viewer sees the forearm disappear behind the trunk before the
+                    hand climbs up the back.
+                  */}
+                  <PerspectiveCamera makeDefault position={[0.35, 2.05, -5.8]} fov={48} />
+                  <ambientLight intensity={1.05} />
+                  <directionalLight position={[3, 6, 2]}  intensity={1.5} />
+                  <directionalLight position={[-3, 3, -1]} intensity={0.5} color="#7cc4ff" />
+                  <pointLight position={[0, 2.5, -2]} intensity={0.70} color="#ffd7c3" />
+                  <DemoScene onStep={setStep} />
+                  <OrbitControls
+                    target={[0, 1.4, -0.08]}
+                    enablePan={false}
+                    minDistance={3}
+                    maxDistance={10}
+                  />
+                </Canvas>
+              </div>
+            }
+          />
 
           <div className="demo-steps">
             <p className="demo-hint">Drag to rotate the view</p>
