@@ -18,6 +18,8 @@ import { GuidedSessionPage } from './features/guided-session/GuidedSessionPage'
 import { RehabDemoModal } from './features/rehab-demos/RehabDemoModal'
 import { motionTests, rehabModules, type RehabModule } from './content/movementTests'
 
+const appCommitHead = __APP_COMMIT_HEAD__
+
 function OverviewPage() {
   return (
     <div className="page-grid">
@@ -296,6 +298,7 @@ function App() {
             Rehab pathways
           </NavLink>
         </nav>
+        <p className="build-version">Build {appCommitHead}</p>
       </aside>
 
       <main className="main-panel">

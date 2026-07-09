@@ -81,6 +81,14 @@ button {
   gap: 0.65rem;
 }
 
+.build-version {
+  margin: auto 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(155, 179, 210, 0.7);
+}
+
 .nav-link {
   padding: 0.9rem 1rem;
   border-radius: 0.95rem;
