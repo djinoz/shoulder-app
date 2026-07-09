@@ -15,17 +15,19 @@ import { Test02DemoModal } from './features/anatomy-viewer/Test02DemoModal'
 import { Test03DemoModal } from './features/anatomy-viewer/Test03DemoModal'
 import { Test04DemoModal } from './features/anatomy-viewer/Test04DemoModal'
 import { GuidedSessionPage } from './features/guided-session/GuidedSessionPage'
-import { motionTests, rehabModules } from './content/movementTests'
+import { RehabDemoModal } from './features/rehab-demos/RehabDemoModal'
+import { motionTests, rehabModules, type RehabModule } from './content/movementTests'
 
 function OverviewPage() {
   return (
     <div className="page-grid">
       <section className="hero-card">
-        <span className="eyebrow">Shoulder impingement / rotator cuff explainer</span>
-        <h1>Test the restriction, see the anatomy, then follow the matched rehab path.</h1>
+        <span className="eyebrow">Shoulder restriction explainer</span>
+        <h1>Test the pattern, see the anatomy, then try one matched first-pass pathway.</h1>
         <p className="hero-copy">
-          This starter app is scaffolded around the four movement tests extracted from the
-          source video. It favors educational clarity over full simulation.
+          This starter app is scaffolded around four educational movement checks extracted from the
+          source video. It is meant to suggest plausible movement-pattern contributors, not diagnose
+          a single injured tissue.
         </p>
         <div className="hero-actions">
           <NavLink to="/session" className="button button-primary">
@@ -77,10 +79,11 @@ function TestRestrictionPage() {
     <div className="stack-page">
       <header className="section-header">
         <span className="eyebrow">Diagnostic flow</span>
-        <h1>Four tests, four likely restriction regions.</h1>
+        <h1>Four tests, four likely pattern buckets.</h1>
         <p>
           The app should guide users from their cleanest-to-most-limited test and then send
-          them into the matching explanation and rehab module.
+          them into a matching explanation and conservative first-pass pathway. These tests can
+          suggest contributors; they do not prove a diagnosis.
         </p>
       </header>
 
@@ -91,12 +94,24 @@ function TestRestrictionPage() {
             <h2>{test.title}</h2>
             <p>{test.explanation}</p>
             <div className="pill-row">
-              <span className="pill">Target region: {test.targetRegionLabel}</span>
+              <span className="pill">Focus region: {test.targetRegionLabel}</span>
               <span className="pill">Normal: {test.normalRangeLabel}</span>
             </div>
             <ul>
               {test.failurePatterns.map((pattern) => (
                 <li key={pattern}>{pattern}</li>
+              ))}
+            </ul>
+            <p className="muted">Can suggest: {test.canSuggest[0]}</p>
+            <p className="muted">Cannot prove: {test.cannotProve[0]}</p>
+            <p className="muted">Evidence: {test.evidenceSummary[0]}</p>
+            <ul>
+              {test.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} target="_blank" rel="noreferrer">
+                    {source.label}
+                  </a>
+                </li>
               ))}
             </ul>
             <button className="demo-trigger" onClick={() => setShowDemo(index)}>
@@ -120,9 +135,10 @@ function WhyItHurtsPage() {
     <div className="stack-page">
       <header className="section-header">
         <span className="eyebrow">Pain mechanism scenes</span>
-        <h1>Translate the failed motion into a visual explanation.</h1>
+        <h1>Translate the failed motion into a plausible explanation.</h1>
         <p>
-          This screen is where the app stops being an anatomy toy and starts becoming useful.
+          This screen should explain what may be contributing locally and globally without pretending
+          the app has identified one exact tissue diagnosis.
         </p>
       </header>
 
@@ -131,6 +147,30 @@ function WhyItHurtsPage() {
           <article key={test.id} className="info-card">
             <h2>{test.title}</h2>
             <p>{test.whyItHurts}</p>
+            <p className="muted">Can suggest: {test.canSuggest.join(' • ')}</p>
+            <p className="muted">Cannot prove: {test.cannotProve.join(' • ')}</p>
+            <h3>Anatomy Trains cross-check</h3>
+            <ul>
+              {test.anatomyTrainsCrossCheck.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+            <h3>Evidence layer</h3>
+            <ul>
+              {test.evidenceSummary.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+            <ul>
+              {test.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} target="_blank" rel="noreferrer">
+                    {source.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <h3>Scene overlays</h3>
             <ul>
               {test.overlayNotes.map((note) => (
                 <li key={note}>{note}</li>
@@ -144,14 +184,18 @@ function WhyItHurtsPage() {
 }
 
 function RehabPathwaysPage() {
+  const [activeDemo, setActiveDemo] = useState<{
+    drillId: RehabModule['mobilityDrill']['id']
+  } | null>(null)
+
   return (
     <div className="stack-page">
       <header className="section-header">
         <span className="eyebrow">Rehab pathways</span>
-        <h1>Each restriction gets an opening drill and a strengthening drill.</h1>
+        <h1>Each pattern gets a conservative opening drill and strengthening drill.</h1>
         <p>
-          The app copy here should stay educational: setup, cues, common mistakes, and what
-          should change when the user retests.
+          The app copy here should stay educational: setup, cues, common mistakes, what the pair is
+          trying to change, and when the user should stop relying on self-management alone.
         </p>
       </header>
 
@@ -163,22 +207,63 @@ function RehabPathwaysPage() {
               <span>{module.targetRegionLabel}</span>
             </div>
             <h2>{module.title}</h2>
+            <p>{module.rationale}</p>
+            <ul>
+              {module.evidenceSummary.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
             <div className="split-copy">
               <div>
                 <h3>Open</h3>
                 <p className="mini-title">{module.mobilityDrill.name}</p>
                 <p>{module.mobilityDrill.dosage}</p>
+                <button
+                  className="demo-trigger"
+                  onClick={() =>
+                    setActiveDemo({
+                      drillId: module.mobilityDrill.id,
+                    })
+                  }
+                >
+                  <Play size={14} />
+                  Show me how
+                </button>
               </div>
               <div>
                 <h3>Strengthen</h3>
                 <p className="mini-title">{module.strengthDrill.name}</p>
                 <p>{module.strengthDrill.dosage}</p>
+                <button
+                  className="demo-trigger"
+                  onClick={() =>
+                    setActiveDemo({
+                      drillId: module.strengthDrill.id,
+                    })
+                  }
+                >
+                  <Play size={14} />
+                  Show me how
+                </button>
               </div>
             </div>
+            <p className="muted">Anatomy Trains cross-check: {module.anatomyTrainsCrossCheck.join(' • ')}</p>
+            <ul>
+              {module.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} target="_blank" rel="noreferrer">
+                    {source.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
             <p className="muted">Retest cue: {module.expectedRetestChange}</p>
+            <p className="muted">Escalate if pain worsens, major weakness appears, or the pattern stays highly irritable.</p>
           </article>
         ))}
       </div>
+
+      {activeDemo && <RehabDemoModal drillId={activeDemo.drillId} onClose={() => setActiveDemo(null)} />}
     </div>
   )
 }

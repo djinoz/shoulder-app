@@ -67,6 +67,8 @@ What not to copy blindly:
 - `src/App.tsx` — app shell / routes
 - `src/content/movementTests.ts` — diagnostic modules + rehab pathways content
 - `src/state/viewerStore.ts` — selected test, scene mode, motion scrubber, visible layers
+- `src/state/guidedSessionStore.ts` — persisted guided-session answers, derived primary restriction, and retest outcome
+- `src/features/guided-session/GuidedSessionPage.tsx` — 4-test session flow, matched rehab result, and retest summary UI
 - `src/features/anatomy-viewer/ViewerPanel.tsx` — explorer layout
 - `src/features/anatomy-viewer/ShoulderScene.tsx` — current 3D prototype scene
 
@@ -133,6 +135,8 @@ Preferred direction:
 - enrich explanation copy for each restriction pattern
 - add retest instructions and expected change heuristics
 - add guardrails / disclaimers for pain, red flags, and when to seek care
+- add a compact local-mechanism vs chain-mechanism card for each movement test
+- audit whether the current drill pairings are actually the best first-pass options
 
 ### Technical
 - split the heavy viewer bundle if load time becomes an issue

@@ -14,7 +14,7 @@ export type LayerKey =
 export type SceneMode = 'normal' | 'restricted' | 'compare'
 
 const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
-  skin: true,
+  skin: false,
   bones: true,
   ribCage: true,
   supraspinatus: true,

@@ -20,7 +20,56 @@ export function ViewerPanel() {
           <h1>{selectedTest.title}</h1>
           <p>{selectedTest.explanation}</p>
         </div>
-        <ShoulderScene />
+        <div className="scene-guidance-card">
+          <div>
+            <span className="scene-guidance-label">Primary load focus</span>
+            <strong>{selectedTest.targetRegionLabel}</strong>
+          </div>
+          <div>
+            <span className="scene-guidance-label">Look for</span>
+            <div className="scene-focus-list">
+              {selectedTest.overlayNotes.map((note) => (
+                <span key={note} className="scene-focus-pill">{note}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+        {sceneMode === 'compare' && (
+          <div className="compare-legend-card">
+            <div>
+              <span className="scene-guidance-label">Compare mode</span>
+              <strong>Restricted pattern vs reference range</strong>
+            </div>
+            <div className="compare-legend-pills">
+              <span className="compare-legend-pill restricted">Left: restricted / symptom-side pattern</span>
+              <span className="compare-legend-pill reference">Right: reference / target motion</span>
+            </div>
+            <p className="muted compare-legend-note">Reference target: {selectedTest.normalRangeLabel}</p>
+          </div>
+        )}
+        {sceneMode === 'compare' ? (
+          <div className="compare-scene-grid">
+            <div className="compare-scene-column">
+              <div className="compare-scene-head restricted">
+                <span className="scene-guidance-label">Restricted / symptom-side pattern</span>
+                <strong>Reduced available motion</strong>
+              </div>
+              <ShoulderScene className="canvas-shell" variant="primary" isolatedCompare />
+            </div>
+            <div className="compare-scene-column">
+              <div className="compare-scene-head reference">
+                <span className="scene-guidance-label">Reference / target range</span>
+                <strong>Fuller available motion</strong>
+              </div>
+              <ShoulderScene className="canvas-shell" variant="compareReference" isolatedCompare />
+            </div>
+          </div>
+        ) : (
+          <ShoulderScene className="canvas-shell" />
+        )}
+        <div className="viewer-timeline-card">
+          <MotionTimeline />
+        </div>
       </section>
 
       <aside className="viewer-card control-card">
@@ -58,7 +107,6 @@ export function ViewerPanel() {
         </div>
 
         <LayerControls />
-        <MotionTimeline />
       </aside>
     </div>
   )

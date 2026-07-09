@@ -10,7 +10,7 @@ const LAYER_GROUPS: LayerGroup[] = [
   {
     label: 'Body',
     keys: [
-      { key: 'skin', label: 'Outer body' },
+      { key: 'skin', label: 'Outer body (ghost shell)' },
       { key: 'bones', label: 'Bones' },
       { key: 'ribCage', label: 'Rib cage' },
     ],

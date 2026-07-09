@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from '@react-three/fiber'
-import { OrbitControls, PerspectiveCamera, useGLTF } from '@react-three/drei'
-import { useMemo, useRef } from 'react'
+import { ContactShadows, OrbitControls, PerspectiveCamera, useGLTF } from '@react-three/drei'
+import { Suspense, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Color, Group, Mesh } from 'three'
 import { useViewerStore } from '../../state/viewerStore'
@@ -142,30 +142,60 @@ const CLAVICLE_LOCAL: [number, number, number] = [
 // ─── Body / motion components ─────────────────────────────────────────────────
 
 function TorsoShell({ opacity }: { opacity: number }) {
-  const profile = useMemo(() => [
-    new THREE.Vector2(0.20, 0.08),
-    new THREE.Vector2(0.26, 0.36),
-    new THREE.Vector2(0.25, 0.62),
-    new THREE.Vector2(0.20, 0.82),
-    new THREE.Vector2(0.23, 1.02),
-    new THREE.Vector2(0.30, 1.24),
-    new THREE.Vector2(0.34, 1.46),
-    new THREE.Vector2(0.32, 1.62),
-    new THREE.Vector2(0.24, 1.76),
-    new THREE.Vector2(0.13, 1.86),
-    new THREE.Vector2(0.10, 2.00),
-  ], [])
+  const shellMat = useMemo(() => new THREE.MeshPhysicalMaterial({
+    color: C.skin,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    roughness: 0.86,
+    metalness: 0.02,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.9,
+    sheen: 0.2,
+    sheenColor: new THREE.Color('#f7c1aa'),
+    side: THREE.DoubleSide,
+  }), [opacity])
+
+  const shadeMat = useMemo(() => new THREE.MeshPhysicalMaterial({
+    color: C.skinShade,
+    transparent: true,
+    opacity: opacity * 0.96,
+    depthWrite: false,
+    roughness: 0.92,
+    metalness: 0.01,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.95,
+  }), [opacity])
 
   return (
     <group>
-      <mesh scale={[1.0, 1.0, 0.60]}>
-        <latheGeometry args={[profile, 32]} />
-        <meshStandardMaterial color={C.skin} transparent opacity={opacity}
-          roughness={0.94} side={THREE.DoubleSide} />
+      <mesh position={[0.02, 1.14, -0.02]} scale={[0.86, 1.18, 0.64]} material={shellMat}>
+        <sphereGeometry args={[0.58, 36, 28]} />
       </mesh>
-      <mesh position={[0, 2.28, 0.04]} scale={[0.34, 0.42, 0.34]}>
+      <mesh position={[0.02, 1.42, 0.12]} scale={[0.94, 0.78, 0.74]} material={shellMat}>
+        <sphereGeometry args={[0.48, 30, 24]} />
+      </mesh>
+      <mesh position={[-0.06, 1.34, -0.18]} scale={[0.82, 0.72, 0.56]} material={shadeMat}>
+        <sphereGeometry args={[0.44, 24, 22]} />
+      </mesh>
+      <mesh position={[0.06, 1.56, 0.08]} rotation={[0.18, 0, Math.PI / 2]} material={shadeMat}>
+        <capsuleGeometry args={[0.14, 0.76, 12, 20]} />
+      </mesh>
+      <mesh position={[-0.40, 1.50, -0.02]} scale={[0.28, 0.26, 0.28]} material={shadeMat}>
+        <sphereGeometry args={[0.5, 22, 20]} />
+      </mesh>
+      <mesh position={[-0.40, 1.15, -0.02]} rotation={[0.02, 0, -0.06]} material={shellMat}>
+        <capsuleGeometry args={[0.10, 0.64, 12, 16]} />
+      </mesh>
+      <mesh position={[0.38, 1.51, 0.02]} scale={[0.32, 0.29, 0.30]} material={shadeMat}>
+        <sphereGeometry args={[0.5, 22, 20]} />
+      </mesh>
+      <mesh position={[0.02, 1.86, 0.00]} rotation={[0.02, 0, 0.06]} material={shellMat}>
+        <capsuleGeometry args={[0.11, 0.28, 12, 16]} />
+      </mesh>
+      <mesh position={[0, 2.18, 0.03]} scale={[0.34, 0.42, 0.34]}>
         <sphereGeometry args={[0.55, 24, 24]} />
-        <meshStandardMaterial color={C.skin} transparent opacity={opacity * 0.96} roughness={0.96} />
+        <primitive object={shadeMat} attach="material" />
       </mesh>
     </group>
   )
@@ -196,16 +226,19 @@ function RibCageLayer({ opacity }: { opacity: number }) {
   const ribMatRight = useMemo(() => new THREE.MeshStandardMaterial({
     color: C.rib, roughness: 0.72, metalness: 0.02,
     transparent: true, opacity, side: THREE.BackSide,
+    depthWrite: false,
   }), [opacity])
 
   const ribMatLeft = useMemo(() => new THREE.MeshStandardMaterial({
     color: C.rib, roughness: 0.72, metalness: 0.02,
     transparent: true, opacity, side: THREE.FrontSide,
+    depthWrite: false,
   }), [opacity])
 
   const sternumMat = useMemo(() => new THREE.MeshStandardMaterial({
     color: C.bone, roughness: 0.62, metalness: 0.02,
     transparent: true, opacity: Math.min(1, opacity * 1.4), side: THREE.BackSide,
+    depthWrite: false,
   }), [opacity])
 
   const ribGeos = [
@@ -279,9 +312,14 @@ function ForearmSkin({ opacity }: { opacity: number }) {
 
 // ─── Main anatomy pose ────────────────────────────────────────────────────────
 
-type AnatomyPoseProps = { compareGhost?: boolean }
+type AnatomyPoseVariant = 'primary' | 'compareReference'
 
-function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
+type AnatomyPoseProps = {
+  variant?: AnatomyPoseVariant
+  isolatedCompare?: boolean
+}
+
+function AnatomyPose({ variant = 'primary', isolatedCompare = false }: AnatomyPoseProps) {
   const rootRef       = useRef<Group>(null)
   const scapulaRef    = useRef<Group>(null)
   const clavicleRef   = useRef<Group>(null)
@@ -293,12 +331,26 @@ function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
   const { selectedTestId, motionValue, sceneMode, layers } = useViewerStore()
   const profile  = MOTION_PROFILES[selectedTestId]
   const progress = motionValue / 100
-  const restrictedMultiplier = sceneMode === 'restricted' ? 0.58 : 1
-  const scaled   = compareGhost ? 0 : progress * restrictedMultiplier
+  const isCompareReference = variant === 'compareReference'
+  const restrictedProgress = progress * 0.58
+  const scaled = sceneMode === 'compare'
+    ? (isCompareReference ? progress : restrictedProgress)
+    : sceneMode === 'restricted'
+      ? restrictedProgress
+      : progress
 
-  const skinOpacity = compareGhost ? 0.12 : 0.24
-  const ribOpacity  = compareGhost ? 0.08 : 0.20
-
+  const skinOpacity = sceneMode === 'compare'
+    ? (isCompareReference ? 0.10 : 0.20)
+    : 0.24
+  const ribOpacity = sceneMode === 'compare'
+    ? (isCompareReference ? 0.14 : 0.18)
+    : 0.20
+  const boneOpacity = sceneMode === 'compare'
+    ? (isCompareReference ? 0.38 : 0.96)
+    : 1
+  const muscleOpacity = sceneMode === 'compare'
+    ? (isCompareReference ? 0.28 : 0.9)
+    : 1
   // ── GLB geometries ────────────────────────────────────────────────────────
   const scapulaGeo       = useBoneGeo('/models/scapula_r.glb')
   const clavicleGeo      = useBoneGeo('/models/clavicle_r.glb')
@@ -311,14 +363,16 @@ function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
   // ── Materials ─────────────────────────────────────────────────────────────
   const boneMat = useMemo(() => new THREE.MeshStandardMaterial({
     color: C.bone, roughness: 0.62, metalness: 0.02,
-  }), [])
+    transparent: boneOpacity < 1,
+    opacity: boneOpacity,
+  }), [boneOpacity])
 
   const cuffMats = useMemo(() => ({
-    supraspinatus:  new THREE.MeshStandardMaterial({ color: C.supraspinatus, roughness: 0.80 }),
-    infraspinatus:  new THREE.MeshStandardMaterial({ color: C.infraspinatus, roughness: 0.80 }),
-    teresMinor:     new THREE.MeshStandardMaterial({ color: C.teresMinor,    roughness: 0.80 }),
-    subscapularis:  new THREE.MeshStandardMaterial({ color: C.subscapularis, roughness: 0.80 }),
-  }), [])
+    supraspinatus:  new THREE.MeshStandardMaterial({ color: C.supraspinatus, roughness: 0.80, transparent: muscleOpacity < 1, opacity: muscleOpacity }),
+    infraspinatus:  new THREE.MeshStandardMaterial({ color: C.infraspinatus, roughness: 0.80, transparent: muscleOpacity < 1, opacity: muscleOpacity }),
+    teresMinor:     new THREE.MeshStandardMaterial({ color: C.teresMinor,    roughness: 0.80, transparent: muscleOpacity < 1, opacity: muscleOpacity }),
+    subscapularis:  new THREE.MeshStandardMaterial({ color: C.subscapularis, roughness: 0.80, transparent: muscleOpacity < 1, opacity: muscleOpacity }),
+  }), [muscleOpacity])
 
   // Highlight the primary stressed muscle for the active test
   useMemo(() => {
@@ -326,11 +380,13 @@ function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
     for (const [key, mat] of Object.entries(cuffMats) as [keyof typeof cuffMats, THREE.MeshStandardMaterial][]) {
       const isPrimary = key === primary
       mat.emissive.set(isPrimary ? cuffMats[key].color : new THREE.Color(0))
-      mat.emissiveIntensity = isPrimary ? 0.30 : 0.0
-      mat.opacity = isPrimary ? 1.0 : 0.82
-      mat.transparent = !isPrimary
+      mat.emissiveIntensity = isPrimary ? (isCompareReference ? 0.14 : 0.30) : 0.0
+      mat.opacity = isPrimary
+        ? Math.max(muscleOpacity, isCompareReference ? 0.34 : 0.92)
+        : Math.max(muscleOpacity * 0.78, isCompareReference ? 0.18 : 0.74)
+      mat.transparent = mat.opacity < 0.99
     }
-  }, [profile.primaryMuscle, cuffMats])
+  }, [profile.primaryMuscle, cuffMats, isCompareReference, muscleOpacity])
 
   const overlayColor = useMemo(() => new Color(profile.overlayColor), [profile.overlayColor])
 
@@ -338,7 +394,9 @@ function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
     if (!rootRef.current || !scapulaRef.current || !clavicleRef.current
       || !humerusRef.current || !forearmRef.current) return
 
-    rootRef.current.position.x = compareGhost ? 1.55 : sceneMode === 'compare' ? -0.92 : 0
+    rootRef.current.position.x = sceneMode === 'compare' && !isolatedCompare
+      ? (isCompareReference ? 1.18 : -1.18)
+      : 0
 
     // Scapulothoracic motion (empty pivot, kept for reference / future use)
     scapulaRef.current.rotation.z = 0.50 - profile.scapUpRot * scaled
@@ -393,39 +451,37 @@ function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
       {/* ── Scapula complex: scapula bone + all 4 cuff muscles ──────────────
           Group orbits the GH joint so upward rotation & protraction animate
           correctly with the 2:1 scapulohumeral rhythm. */}
-      {!compareGhost && (
-        <group ref={glbScapRef} position={BP3D_OFFSET}>
-          {layers.bones && scapulaGeo && (
-            <mesh geometry={scapulaGeo} material={boneMat} />
-          )}
-          {layers.supraspinatus && supraspinatusGeo && (
-            <mesh geometry={supraspinatusGeo} material={cuffMats.supraspinatus} />
-          )}
-          {layers.infraspinatus && infraspinatusGeo && (
-            <mesh geometry={infraspinatusGeo} material={cuffMats.infraspinatus} />
-          )}
-          {layers.teresMinor && teresMinorGeo && (
-            <mesh geometry={teresMinorGeo} material={cuffMats.teresMinor} />
-          )}
-          {layers.subscapularis && subscapularisGeo && (
-            <mesh geometry={subscapularisGeo} material={cuffMats.subscapularis} />
-          )}
-        </group>
-      )}
+      <group ref={glbScapRef} position={BP3D_OFFSET}>
+        {layers.bones && scapulaGeo && (
+          <mesh geometry={scapulaGeo} material={boneMat} />
+        )}
+        {layers.supraspinatus && supraspinatusGeo && (
+          <mesh geometry={supraspinatusGeo} material={cuffMats.supraspinatus} />
+        )}
+        {layers.infraspinatus && infraspinatusGeo && (
+          <mesh geometry={infraspinatusGeo} material={cuffMats.infraspinatus} />
+        )}
+        {layers.teresMinor && teresMinorGeo && (
+          <mesh geometry={teresMinorGeo} material={cuffMats.teresMinor} />
+        )}
+        {layers.subscapularis && subscapularisGeo && (
+          <mesh geometry={subscapularisGeo} material={cuffMats.subscapularis} />
+        )}
+      </group>
 
       {/* Scapulothoracic empty pivot — kept for any future procedural overlays */}
       <group ref={scapulaRef} position={[-0.34, 1.18, -0.22]} rotation={[0.06, 0, 0.50]} />
 
       {/* ── Clavicle: pivots at SC joint ─────────────────────────────────── */}
       <group ref={clavicleRef} position={[0.18, 1.52, 0.08]}>
-        {!compareGhost && layers.bones && clavicleGeo && (
+        {layers.bones && clavicleGeo && (
           <mesh geometry={clavicleGeo} material={boneMat} position={CLAVICLE_LOCAL} />
         )}
       </group>
 
       {/* ── Humerus: pivots at GH joint ──────────────────────────────────── */}
       <group ref={humerusRef} position={[0.90, 1.44, -0.02]}>
-        {!compareGhost && layers.bones && humerusGeo && (
+        {layers.bones && humerusGeo && (
           <mesh geometry={humerusGeo} material={boneMat} position={HUMERUS_LOCAL} />
         )}
         {layers.skin && <ArmSkin opacity={skinOpacity} />}
@@ -435,7 +491,7 @@ function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
       </group>
 
       {/* Stress zone */}
-      {!compareGhost && layers.overlay && (
+      {!isCompareReference && layers.overlay && (
         <mesh ref={overlayRef} position={[0.92, 1.38, 0.22]} rotation={[Math.PI / 2, 0, 0.16]}>
           <torusGeometry args={[0.18, 0.036, 14, 40]} />
           <meshStandardMaterial
@@ -450,25 +506,36 @@ function AnatomyPose({ compareGhost = false }: AnatomyPoseProps) {
 
 // ─── Scene root ───────────────────────────────────────────────────────────────
 
-export function ShoulderScene() {
-  const sceneMode = useViewerStore((state) => state.sceneMode)
+type ShoulderSceneProps = {
+  variant?: AnatomyPoseVariant
+  isolatedCompare?: boolean
+  className?: string
+}
 
+export function ShoulderScene({ variant = 'primary', isolatedCompare = false, className }: ShoulderSceneProps) {
   return (
-    <div className="canvas-shell">
+    <div className={className ?? 'canvas-shell'}>
       <Canvas>
         <color attach="background" args={['#07111f']} />
         <PerspectiveCamera makeDefault position={[0.26, 1.58, 5.4]} fov={34} />
-        <ambientLight intensity={1.10} />
-        <directionalLight position={[3, 5, 4]} intensity={1.6} />
-        <directionalLight position={[-3, 2, 3]} intensity={0.56} color="#7cc4ff" />
-        <pointLight position={[1.4, 2.4, 2.8]} intensity={0.44} color="#ffd7c3" />
-        <pointLight position={[0.8, 1.6, -3.0]} intensity={0.40} color="#b0c8e0" />
-        <AnatomyPose />
-        {sceneMode === 'compare' && <AnatomyPose compareGhost />}
+        <fog attach="fog" args={['#07111f', 6.4, 11.8]} />
+        <ambientLight intensity={0.78} />
+        <hemisphereLight args={['#d8e7ff', '#08101b', 1.05]} />
+        <directionalLight position={[3.4, 5.8, 4.6]} intensity={2.1} color="#fff6ea" castShadow />
+        <directionalLight position={[-3.8, 2.8, 2.4]} intensity={0.72} color="#7cc4ff" />
+        <pointLight position={[1.3, 2.0, 3.0]} intensity={0.52} color="#ffd7c3" />
+        <pointLight position={[0.7, 1.4, -3.4]} intensity={0.34} color="#8bb9ff" />
+        <Suspense fallback={null}>
+          <AnatomyPose variant={variant} isolatedCompare={isolatedCompare} />
+        </Suspense>
+        <ContactShadows position={[0, -0.95, 0]} opacity={0.42} blur={2.2} scale={6.8} far={2.4} />
         <OrbitControls
-          enablePan panSpeed={0.9} screenSpacePanning
+          enablePan
+          panSpeed={0.9}
+          screenSpacePanning
           target={[0.45, 0.92, 0]}
-          minDistance={3.6} maxDistance={8.4}
+          minDistance={3.6}
+          maxDistance={8.4}
         />
       </Canvas>
     </div>

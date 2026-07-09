@@ -4,22 +4,30 @@ import { OrbitControls, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Group } from 'three'
 
-// Test: stand and slide the right hand up the back toward the opposite shoulder blade.
+// Test: bring the right hand behind the back in a modest, clearly posterior path.
 //
-// The key motion is strong shoulder INTERNAL ROTATION (humerus spins in its socket —
-// the elbow stays below the shoulder while the arm rotates around its own long axis).
-// The elbow then flexes in the rotated frame: because of the IR, local-Z flex swings
-// the forearm BEHIND and UP the back rather than forward.
+// The user feedback here was simple: the hand should move BEHIND the back only,
+// not wrap around the side/front, and it should finish around the mid back rather
+// than climbing too high. So this version keeps the upper arm close to the trunk,
+// uses a conservative behind-the-back shoulder arc, and gets the extra reach from
+// elbow flex once the arm is already behind the torso.
 //
 // Euler XYZ order (THREE.js default):
-//   shoulderRef.rotation.y  = –IR  (–Y = IR for right arm: elbow orientation rotates backward)
-//   elbowRef.rotation.z     = –FLEX (–Z in the IR-rotated frame swings forearm behind + up)
+//   shoulderRef.rotation.x = 0           (no cross-body sweep)
+//   shoulderRef.rotation.y = –IR         (right-arm internal rotation)
+//   shoulderRef.rotation.z = +EXT        (small extension arc to bring the arm behind)
+//   elbowRef.rotation.z    = –FLEX       (forearm folds up the back once behind)
 //
-// Verified hand endpoint ≈ [0.33, 1.37, –0.25] world — mid-back, behind the torso. ✓
+// Verified hold-pose landmarks:
+//   hand  ≈ [0.12, 1.04, -0.22]
+// The hand clearly finishes on the posterior trunk around mid-back height without
+// the hand drifting around to the front.
 
-const CYCLE       = 7
-const SHOULDER_IR = 1.50  // rad — strong IR: orient elbow to face backward
-const ELBOW_FLEX  = 2.50  // rad — flex drives forearm behind and up the back
+const CYCLE            = 7
+const SHOULDER_SWEEP   = 0.00 // no cross-body sweep — keep the motion as a pure behind-the-back reach
+const SHOULDER_IR      = 0.75 // rad ≈ 43° internal rotation — enough to turn the arm in without wrapping it forward
+const SHOULDER_EXT     = 0.20 // rad ≈ 11° extension to carry the arm behind the torso
+const ELBOW_FLEX       = 1.75 // rad ≈ 100° flex so the hand reaches the mid back after the arm is already behind
 
 const T = { moveStart: 0.12, moveEnd: 0.62, holdEnd: 0.82, returnEnd: 0.96 }
 
@@ -34,12 +42,12 @@ const STEPS = [
     body: 'Stand tall with your right arm hanging naturally at your side, palm facing inward. Chest open, shoulder blade sitting flat — not winging.',
   },
   {
-    label: 'Slide the hand up the back',
-    body: 'Bring the back of your hand to your lower back, then slide it upward toward the opposite shoulder blade. No twisting the spine — keep the torso square and the front of the chest long.',
+    label: 'Place the hand behind the back',
+    body: 'Bring the back of your hand behind you and let it settle onto the mid back. Keep the movement in the shoulder rather than hiking the shoulder or twisting through the torso.',
   },
   {
     label: 'Note your range',
-    body: 'Normal: the back of the hand reaches roughly the lower edge of the opposite shoulder blade. Stopping low usually means the anterior chest is staying closed and the scapula cannot glide backward and downward freely.',
+    body: 'Normal: from this clean behind-the-back path, some people can climb higher toward the opposite shoulder blade. What matters here is that the hand tracks on the back without twisting the trunk to fake the motion.',
   },
 ]
 
@@ -62,13 +70,15 @@ function DemoScene({ onStep }: { onStep: (i: number) => void }) {
     const ret = lerp01(t, T.holdEnd,   T.returnEnd)
     const s   = mv * (1 - ret)
 
-    // Step 1 – Internal rotation: humerus spins in socket, elbow orientation rotates backward.
-    // No shoulder extension — the upper arm stays roughly at the side (anatomically correct).
+    // Keep the arm movement simple and clearly posterior: rotate the arm behind
+    // the torso first, then add elbow bend only after the hand is tracking on
+    // the back so the finish lands around the mid-back.
+    shoulderRef.current.rotation.x = -s * SHOULDER_SWEEP
     shoulderRef.current.rotation.y = -s * SHOULDER_IR
+    shoulderRef.current.rotation.z =  s * SHOULDER_EXT
 
-    // Step 2 – Elbow flex around the LOCAL Z axis of the IR-rotated arm.
-    // After –1.5 rad IR, local-Z ≈ world –X, so this axis swings the forearm
-    // BEHIND (–Z world) and UP (+Y world), sliding the hand up the back.
+    // Strong elbow flex does the mid-back reach here — the key is that the arm
+    // is already behind the torso before the forearm folds up the back.
     elbowRef.current.rotation.z = -s * ELBOW_FLEX
 
     const step = t < T.moveStart ? 0 : t < T.holdEnd ? 1 : 2
@@ -149,19 +159,18 @@ function DemoScene({ onStep }: { onStep: (i: number) => void }) {
       </mesh>
 
       {/* ── Right arm ──
-          shoulderRef rotates only around Y (IR). Because the elbow is on the
-          local Y axis, its world position never moves — the humerus spins in
-          the socket exactly as it does anatomically. ── */}
+          Keep the path simple: rotate the arm behind the torso first, then let the
+          forearm fold up the back to a mid-back finish without swinging forward. ── */}
       <group ref={shoulderRef} position={[0.35, 1.60, 0]}>
         {/* Upper arm — hangs straight down; appears to twist but stays in place */}
         <mesh position={[0, -0.28, 0]} material={matSkin}>
           <capsuleGeometry args={[0.09, 0.37, 8, 12]} />
         </mesh>
-        {/* Elbow sphere — child of shoulderRef; stays at world [0.35, 1.035, 0] */}
+        {/* Elbow sphere — stays relaxed while the shoulder rotates the arm behind the body */}
         <mesh position={[0, -0.565, 0]} material={matShade}>
           <sphereGeometry args={[0.11, 12, 12]} />
         </mesh>
-        {/* Forearm pivot — rotation.z in IR-rotated frame = behind+up swing */}
+        {/* Forearm pivot — folds the hand up to the mid back once the upper arm is already behind */}
         <group ref={elbowRef} position={[0, -0.565, 0]}>
           <mesh position={[0, -0.21, 0]} material={matSkin}>
             <capsuleGeometry args={[0.07, 0.26, 8, 12]} />
@@ -172,8 +181,8 @@ function DemoScene({ onStep }: { onStep: (i: number) => void }) {
         </group>
       </group>
 
-      {/* Target — approximate lower edge of opposite shoulder blade */}
-      <mesh position={[0.05, 1.45, -0.25]}>
+      {/* Target — mid-back landing zone for the hand */}
+      <mesh position={[0.12, 1.04, -0.22]}>
         <sphereGeometry args={[0.06, 14, 14]} />
         <meshBasicMaterial color="#40b070" transparent opacity={0.55} />
       </mesh>
@@ -196,17 +205,18 @@ export function Test04DemoModal({ onClose }: { onClose: () => void }) {
             <Canvas>
               <color attach="background" args={['#0a1628']} />
               {/*
-                Camera behind and to the right: watch the arm disappear behind
-                the torso and the hand rise up toward the opposite shoulder blade.
+                Camera almost straight behind: prioritize the posterior read so
+                the viewer sees the forearm disappear behind the trunk before the
+                hand climbs up the back.
               */}
-              <PerspectiveCamera makeDefault position={[2, 2.2, -5]} fov={48} />
+              <PerspectiveCamera makeDefault position={[0.35, 2.05, -5.8]} fov={48} />
               <ambientLight intensity={1.05} />
               <directionalLight position={[3, 6, 2]}  intensity={1.5} />
               <directionalLight position={[-3, 3, -1]} intensity={0.5} color="#7cc4ff" />
               <pointLight position={[0, 2.5, -2]} intensity={0.70} color="#ffd7c3" />
               <DemoScene onStep={setStep} />
               <OrbitControls
-                target={[0.2, 1.4, 0]}
+                target={[0, 1.4, -0.08]}
                 enablePan={false}
                 minDistance={3}
                 maxDistance={10}

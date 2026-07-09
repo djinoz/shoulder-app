@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, ChevronRight, Play, RotateCcw, Sparkles } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ChevronRight, Play, Sparkles, TriangleAlert } from 'lucide-react'
 import {
   motionTests,
   rehabModules,
@@ -30,6 +30,76 @@ const retestNextStepCopy: Record<RetestOutcome, string> = {
 }
 
 const demoModalByIndex = [TestDemoModal, Test02DemoModal, Test03DemoModal, Test04DemoModal] as const
+
+const safetyRedFlags = [
+  'Sudden major weakness, a true drop-arm feeling, or rapidly worsening function',
+  'Recent trauma, obvious deformity, or inability to raise the arm after injury',
+  'Progressively worsening night pain, numbness, fever, or unexplained systemic symptoms',
+  'Pain that keeps escalating when you try the drills instead of settling with less load',
+] as const
+
+const safetyGreenLight = [
+  'Symptoms are mild to moderate and mechanically changeable',
+  'You can test and retest without a sharp post-session flare',
+  'Range is limited or guarded, but the arm is still usable',
+] as const
+
+function SafetyPanel() {
+  return (
+    <section className="info-card">
+      <div className="rehab-head">
+        <TriangleAlert size={18} />
+        <span>Safety / when to get assessed</span>
+      </div>
+      <p className="muted">
+        This app is best used for mild-to-moderate, mechanically changeable shoulder patterns. Stop
+        using self-management alone and get assessed sooner if any of these show up.
+      </p>
+      <ul>
+        {safetyRedFlags.map((flag) => (
+          <li key={flag}>{flag}</li>
+        ))}
+      </ul>
+      <p className="muted">Usually reasonable to continue the educational flow when:</p>
+      <ul>
+        {safetyGreenLight.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function EvidencePanel({
+  title,
+  summary,
+  sources,
+}: {
+  title: string
+  summary: string[]
+  sources: { label: string; url: string }[]
+}) {
+  return (
+    <section className="info-card">
+      <h3>{title}</h3>
+      <ul>
+        {summary.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <p className="muted">Sources</p>
+      <ul>
+        {sources.map((source) => (
+          <li key={source.url}>
+            <a href={source.url} target="_blank" rel="noreferrer">
+              {source.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 function findTest(testId: MovementTestId | null) {
   return motionTests.find((test) => test.id === testId) ?? null
@@ -96,10 +166,10 @@ export function GuidedSessionPage() {
     <div className="stack-page session-page">
       <header className="section-header session-header-card">
         <span className="eyebrow">Guided session</span>
-        <h1>Test the shoulder, match the restriction, then retest.</h1>
+        <h1>Test the shoulder, match one primary pattern, then retest.</h1>
         <p>
-          One loop, one primary focus, one matched rehab pair. Keep it simple enough to finish in a
-          single sitting.
+          One loop, one primary focus, one matched rehab pair. This is a conservative educational
+          flow, not a diagnosis engine.
         </p>
       </header>
 
@@ -121,6 +191,7 @@ export function GuidedSessionPage() {
               Review all four tests first
             </NavLink>
           </div>
+          <SafetyPanel />
         </section>
       )}
 
@@ -144,8 +215,13 @@ export function GuidedSessionPage() {
           </div>
 
           <div className="pill-row">
-            <span className="pill">Target region: {currentTest.targetRegionLabel}</span>
+            <span className="pill">Focus region: {currentTest.targetRegionLabel}</span>
             <span className="pill">Normal range: {currentTest.normalRangeLabel}</span>
+          </div>
+
+          <div className="info-card">
+            <p className="muted">Can suggest: {currentTest.canSuggest[0]}</p>
+            <p className="muted">Cannot prove: {currentTest.cannotProve[0]}</p>
           </div>
 
           <div className="session-response-grid">
@@ -172,6 +248,13 @@ export function GuidedSessionPage() {
               <li key={pattern}>{pattern}</li>
             ))}
           </ul>
+
+          <EvidencePanel
+            title="Why this pattern is plausible"
+            summary={currentTest.evidenceSummary}
+            sources={currentTest.sources}
+          />
+          <SafetyPanel />
         </section>
       )}
 
@@ -227,8 +310,13 @@ export function GuidedSessionPage() {
             </div>
 
             <div className="pill-row">
-              <span className="pill">Primary restriction</span>
-              <span className="pill">Target region: {primaryRestrictedTest.targetRegionLabel}</span>
+              <span className="pill">Primary pattern</span>
+              <span className="pill">Focus region: {primaryRestrictedTest.targetRegionLabel}</span>
+            </div>
+
+            <div className="info-card">
+              <p className="muted">Can suggest: {primaryRestrictedTest.canSuggest.join(' • ')}</p>
+              <p className="muted">Cannot prove: {primaryRestrictedTest.cannotProve.join(' • ')}</p>
             </div>
 
             <div className="cards-grid rehab-grid">
@@ -250,9 +338,25 @@ export function GuidedSessionPage() {
               </article>
             </div>
 
+            <p className="muted">Why this pair: {rehabModule.rationale}</p>
+            <p className="muted">Anatomy Trains cross-check: {rehabModule.anatomyTrainsCrossCheck.join(' • ')}</p>
             <p className="session-retest-cue">
               Retest cue: {rehabModule.expectedRetestChange}
             </p>
+
+            <div className="cards-grid rehab-grid">
+              <EvidencePanel
+                title="Evidence behind the matched pattern"
+                summary={primaryRestrictedTest.evidenceSummary}
+                sources={primaryRestrictedTest.sources}
+              />
+              <EvidencePanel
+                title="Why this drill pair is a reasonable first pass"
+                summary={rehabModule.evidenceSummary}
+                sources={rehabModule.sources}
+              />
+            </div>
+            <SafetyPanel />
 
             {status === 'result' && (
               <div className="session-start-actions">
