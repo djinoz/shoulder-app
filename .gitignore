@@ -30,3 +30,9 @@ coverage/
 .env.local
 .env.*.local
 .vercel
+
+# Sensitive material
+*.pem
+*.key
+*.p12
+*.mobileprovision
